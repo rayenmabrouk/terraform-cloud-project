@@ -226,7 +226,9 @@ jobs:
             }
 
   apply:
-    name: ${{ inputs.action }} (${{ inputs.environment }})
+    # Static name: on pull requests this job is skipped and GitHub would
+    # otherwise display the raw, unevaluated expression
+    name: deploy (manual run only)
     needs: plan
     if: github.event_name == 'workflow_dispatch' && inputs.action != 'plan' && needs.plan.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
