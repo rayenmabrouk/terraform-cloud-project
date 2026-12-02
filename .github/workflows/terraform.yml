@@ -1,9 +1,11 @@
 name: Terraform CI/CD
 
-# Pull request -> fmt, validate, plan for dev/test/prod (plan posted on the PR)
+# Pull request -> fmt, validate, app check, security scan, plan for dev/test/prod
+#                 (plan posted on the PR)
 # Push to main -> same checks and plans
 # Manual run   -> plan, then apply/destroy of ONE environment after approval
-#                 in its GitHub Environment (test and prod require a reviewer)
+#                 in its GitHub Environment (test and prod require a reviewer),
+#                 then an automatic smoke test of the deployed application
 
 on:
   pull_request:
@@ -57,15 +59,59 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Web app compiles (modules/compute/templates/app.py)
+        run: python3 -m py_compile modules/compute/templates/app.py
+
       - name: No state, plan or credentials tracked by Git
         run: |
           if git ls-files | grep -E '\.tfstate|(^|/)\.terraform/|(^|/)tfplan$|credentials'; then
             echo "::error::Forbidden file tracked by Git"; exit 1
           fi
 
+  security:
+    name: security scan (Checkov)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # findings also appear in the repository Security tab
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Checkov
+        run: pipx install checkov
+
+      - name: Scan the Terraform code
+        # Blocking: any failed check stops the pipeline before the plan.
+        run: |
+          checkov -d . --framework terraform --quiet --compact \
+            -o cli -o sarif --output-file-path console,checkov.sarif
+
+      - name: Security summary
+        if: always()
+        run: |
+          if [ -f checkov.sarif ]; then
+            failed=$(jq '[.runs[].results[] | select((.suppressions // []) | length == 0)] | length' checkov.sarif)
+            accepted=$(jq '[.runs[].results[] | select((.suppressions // []) | length > 0)] | length' checkov.sarif)
+            {
+              echo "## Security scan (Checkov)"
+              echo "Failed checks: **$failed** | Accepted with a written justification: **$accepted**"
+              echo
+              echo "| Accepted check | Justification |"
+              echo "|---|---|"
+              jq -r '.runs[].results[] | select((.suppressions // []) | length > 0) | "| \(.ruleId) | \(.suppressions[0].justification) |"' checkov.sarif | sort -u
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload to GitHub code scanning
+        if: always() && hashFiles('checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
   plan:
     name: plan (${{ matrix.environment }})
-    needs: checks
+    needs: [checks, security]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -216,11 +262,34 @@ jobs:
       - name: terraform apply (exact reviewed plan)
         run: terraform apply -input=false -lock-timeout=5m tfplan
 
-      - name: Outputs
+      - name: Smoke test of the deployed application
         if: inputs.action == 'apply'
         run: |
+          set -euo pipefail
+          URL=$(terraform output -raw alb_url)
+          echo "Waiting for $URL/health (instances install the app at boot)..."
+          for i in $(seq 1 60); do
+            if [ "$(curl -s -m 5 "$URL/health" || true)" = "ok" ]; then break; fi
+            if [ "$i" -eq 60 ]; then echo "::error::$URL/health never answered ok"; exit 1; fi
+            sleep 10
+          done
+          STATE=$(curl -s -m 10 "$URL/api/state")
+          DB_OK=$(echo "$STATE" | jq -r '.db.ok')
+          INSTANCE=$(echo "$STATE" | jq -r '.served_by.instance')
+          AZ=$(echo "$STATE" | jq -r '.served_by.az')
+          VERSION=$(echo "$STATE" | jq -r '.served_by.version')
+          ZONES=$(for i in $(seq 1 12); do curl -s -m 5 "$URL/api/state" | jq -r '.served_by.az'; done | sort -u | tr '\n' ' ')
           {
-            echo "## Deployed"
-            echo "- Application: $(terraform output -raw alb_url)"
-            echo "- Auto Scaling Group: $(terraform output -raw asg_name)"
+            echo "## Deployed and verified"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Application | $URL |"
+            echo "| Version | $VERSION |"
+            echo "| Health check | ok |"
+            echo "| Answered by | $INSTANCE ($AZ) |"
+            echo "| Zones seen over 12 requests | $ZONES |"
+            echo "| Database (RDS over TLS) | $DB_OK |"
+            echo "| Auto Scaling Group | $(terraform output -raw asg_name) |"
+            echo "| CloudWatch dashboard | $(terraform output -raw dashboard_url) |"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DB_OK" != "true" ]; then echo "::error::The app cannot reach the database"; exit 1; fi

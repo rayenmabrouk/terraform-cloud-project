@@ -27,6 +27,12 @@ resource "aws_db_parameter_group" "this" {
 }
 
 resource "aws_db_instance" "this" {
+  # checkov:skip=CKV_AWS_118: enhanced monitoring needs an IAM monitoring role; role creation is blocked in the Learner Lab
+  # checkov:skip=CKV_AWS_161: IAM DB auth needs IAM policies (blocked in the Learner Lab); credentials come from Secrets Manager
+  # checkov:skip=CKV_AWS_157: Multi-AZ is enabled in prod through var.multi_az; off in dev/test for cost
+  # checkov:skip=CKV_AWS_293: deletion protection is enabled in prod through var.deletion_protection
+  # checkov:skip=CKV_AWS_353: Performance Insights is not offered on the db.t3.micro class used in dev/test
+  # checkov:skip=CKV_AWS_129: connections are logged by the parameter group; CloudWatch log export listed as an improvement
   identifier     = "${var.name_prefix}-db"
   engine         = "postgres"
   engine_version = var.engine_version
@@ -49,6 +55,7 @@ resource "aws_db_instance" "this" {
   multi_az               = var.multi_az
 
   backup_retention_period    = var.backup_retention_period
+  copy_tags_to_snapshot      = true
   auto_minor_version_upgrade = true
   apply_immediately          = true
 

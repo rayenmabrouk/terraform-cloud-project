@@ -9,6 +9,7 @@ locals {
 # (s3:GetBucketObjectLockConfiguration). The bucket is declared in a
 # CloudFormation stack orchestrated by Terraform: still IaC, no blocked read.
 resource "aws_cloudformation_stack" "bucket" {
+  # checkov:skip=CKV_AWS_124: single-resource stack used only as a Learner Lab workaround; changes are reviewed in the Terraform plan
   name = "${var.name_prefix}-storage"
   tags = var.tags
 

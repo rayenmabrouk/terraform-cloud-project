@@ -4,12 +4,12 @@ variable "name_prefix" {
 }
 
 variable "project_name" {
-  description = "Project name shown on the demo page."
+  description = "Project name shown by the app."
   type        = string
 }
 
 variable "environment" {
-  description = "Environment name shown on the demo page."
+  description = "Environment name shown by the app."
   type        = string
 }
 
@@ -79,14 +79,32 @@ variable "cpu_target" {
   default     = 50
 }
 
+variable "app_version" {
+  description = "Version label of the app. Changing it triggers a rolling deployment."
+  type        = string
+  default     = "v1"
+}
+
+variable "db_name" {
+  description = "Database name the app connects to."
+  type        = string
+  default     = "appdb"
+}
+
+variable "db_secret_arn" {
+  description = "Secrets Manager ARN of the DB credentials, read by the app at runtime."
+  type        = string
+  default     = ""
+}
+
 variable "db_host" {
-  description = "Database hostname tested by the demo page (empty = skip)."
+  description = "Database hostname used by the app."
   type        = string
   default     = ""
 }
 
 variable "db_port" {
-  description = "Database port tested by the demo page."
+  description = "Database port used by the app."
   type        = number
   default     = 5432
 }

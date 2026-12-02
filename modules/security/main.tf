@@ -3,6 +3,7 @@
 # every allowed flow below is explicit and reviewable in the plan.
 
 resource "aws_security_group" "alb" {
+  # checkov:skip=CKV2_AWS_5: attached to the ALB in the load-balancer module (cross-module reference)
   name        = "${var.name_prefix}-sg-alb"
   description = "ALB: HTTP/HTTPS from the Internet, forwards to the app tier only"
   vpc_id      = var.vpc_id
@@ -10,6 +11,7 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_security_group" "app" {
+  # checkov:skip=CKV2_AWS_5: attached to the instances by the compute module launch template
   name        = "${var.name_prefix}-sg-app"
   description = "App instances: web traffic from the ALB security group only"
   vpc_id      = var.vpc_id
@@ -17,6 +19,7 @@ resource "aws_security_group" "app" {
 }
 
 resource "aws_security_group" "db" {
+  # checkov:skip=CKV2_AWS_5: attached to the RDS instance in the database module
   name        = "${var.name_prefix}-sg-db"
   description = "RDS: database port from the app security group only"
   vpc_id      = var.vpc_id
@@ -25,6 +28,7 @@ resource "aws_security_group" "db" {
 
 # --- ALB: in from the Internet, out to the app tier only ---
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
+  # checkov:skip=CKV_AWS_260: public website: the ALB must accept HTTP; redirected to HTTPS when certificate_arn is set
   security_group_id = aws_security_group.alb.id
   description       = "HTTP from the Internet"
   ip_protocol       = "tcp"
@@ -55,6 +59,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
 
 # --- App: in from the ALB only; out to HTTPS (packages) and the DB ---
 resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
+  # checkov:skip=CKV_AWS_260: false positive: source is the ALB security group, not 0.0.0.0/0
   security_group_id            = aws_security_group.app.id
   description                  = "Web traffic from the ALB only"
   ip_protocol                  = "tcp"

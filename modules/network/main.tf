@@ -15,11 +15,18 @@ locals {
 }
 
 resource "aws_vpc" "this" {
+  # checkov:skip=CKV2_AWS_11: flow logs need an IAM delivery role (blocked in the Learner Lab); listed as an improvement
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true # needed for RDS endpoint names
 
   tags = merge(var.tags, { Name = "${var.name_prefix}-vpc" })
+}
+
+# The default security group of the VPC is emptied: nothing can use it by accident
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+  tags   = merge(var.tags, { Name = "${var.name_prefix}-sg-default-closed" })
 }
 
 resource "aws_internet_gateway" "this" {

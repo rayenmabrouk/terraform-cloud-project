@@ -1,4 +1,5 @@
 data "aws_availability_zones" "available" {
+  # checkov:skip=CKV_AWS_394: only the first two zones are used (slice), so a new AWS zone cannot change the layout
   state = "available"
 }
 
@@ -53,6 +54,7 @@ module "load_balancer" {
   vpc_id            = module.network.vpc_id
   public_subnet_ids = module.network.public_subnet_ids
   alb_sg_id         = module.security.alb_sg_id
+  health_check_path = "/health" # 503 when the app simulates a failure
 }
 
 module "database" {
@@ -79,7 +81,22 @@ module "compute" {
   min_size          = var.min_size
   max_size          = var.max_size
   desired_capacity  = var.desired_capacity
+  app_version       = var.app_version
   db_host           = module.database.db_address
   db_port           = module.database.db_port
+  db_name           = module.database.db_name
+  db_secret_arn     = module.database.master_user_secret_arn
   tags              = local.common_tags
+}
+
+module "monitoring" {
+  source = "../../modules/monitoring"
+
+  name_prefix             = local.name_prefix
+  alb_arn_suffix          = module.load_balancer.alb_arn_suffix
+  target_group_arn_suffix = module.load_balancer.target_group_arn_suffix
+  asg_name                = module.compute.asg_name
+  db_identifier           = module.database.db_identifier
+  alert_email             = var.alert_email
+  tags                    = local.common_tags
 }

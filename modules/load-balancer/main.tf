@@ -3,6 +3,9 @@ locals {
 }
 
 resource "aws_lb" "this" {
+  # checkov:skip=CKV2_AWS_28: WAF not in scope of the brief (cost); listed as an improvement
+  # checkov:skip=CKV_AWS_150: dev/test are destroyed after every demo; prod data is protected at the RDS level
+  # checkov:skip=CKV_AWS_91: access logs need an S3 bucket policy for the ELB service; listed as an improvement
   name                       = "${var.name_prefix}-alb"
   load_balancer_type         = "application"
   internal                   = false # Internet-facing
@@ -14,6 +17,7 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "app" {
+  # checkov:skip=CKV_AWS_378: TLS terminates at the ALB; ALB -> instance hop stays inside private subnets
   name                 = "${var.name_prefix}-tg"
   port                 = var.target_port
   protocol             = "HTTP"

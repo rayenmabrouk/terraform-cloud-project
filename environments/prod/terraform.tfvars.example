@@ -14,3 +14,9 @@ desired_capacity = 2
 db_instance_class      = "db.t3.small"
 db_multi_az            = true
 db_deletion_protection = true
+
+# Web app: change the version to trigger a rolling deployment
+app_version = "v1"
+
+# Alarms by e-mail (confirm the link AWS sends); empty = no e-mail
+alert_email = ""

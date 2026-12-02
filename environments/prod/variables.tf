@@ -87,3 +87,15 @@ variable "db_deletion_protection" {
   type        = bool
   default     = false
 }
+
+variable "app_version" {
+  description = "Version of the web app. Changing it triggers a zero-downtime rolling deployment."
+  type        = string
+  default     = "v1"
+}
+
+variable "alert_email" {
+  description = "E-mail address that receives the CloudWatch alarms (empty = none)."
+  type        = string
+  default     = ""
+}
