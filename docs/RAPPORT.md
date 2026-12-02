@@ -339,6 +339,7 @@ L'identité fédérée (OIDC) recommandée par l'énoncé suppose de créer un f
 |---|---|
 | PR #1 `feat/ci-pipeline` → `main` | Contrôles déclenchés automatiquement ; `fmt + validate` réussi en 43 s ; plans des trois environnements lancés |
 | Run #3, manuel, `prod` / `apply` | `fmt + validate` ✅ → `plan (prod)` ✅ `Plan: 42 to add` → **attente d'approbation** (« Review pending deployments ») → approuvé → `apply (prod)` ✅ en 18 min 23 s (durée totale 23 min 21 s) |
+| Run #9, manuel, `dev` / `apply` (version finale) | `fmt + validate` ✅ · `security scan (Checkov)` ✅ · `plan (dev)` ✅ → `deploy` ✅ en 12 min 24 s (durée totale 13 min 44 s) ; test de fumée réussi : `/health` ok, base joignable en TLS, deux zones observées |
 | Destruction de prod | Réalisée depuis le poste admin (le pipeline la refuse) : désactivation de la protection de la base, puis `terraform destroy` → `Destroy complete! Resources: 42 destroyed.` |
 
 ### 10.6 Captures du pipeline
@@ -348,6 +349,10 @@ L'identité fédérée (OIDC) recommandée par l'énoncé suppose de créer un f
 <div class="fig"><img src="captures/12-approbation.png" alt=""><p><b>Figure 13</b> — Approbation obligatoire avant le déploiement de prod (<em>Review pending deployments</em>)</p></div>
 
 <div class="fig"><img src="captures/14-pipeline-succes.png" alt=""><p><b>Figure 14</b> — Run #3 terminé avec succès en 23 min 21 s</p></div>
+
+<div class="fig"><img src="captures/41-pipeline-manuel-vert.png" alt=""><p><b>Figure 15</b> — Déploiement manuel de dev : contrôles, analyse Checkov, plan et déploiement tous réussis en 13 min 44 s</p></div>
+
+<div class="fig"><img src="captures/42-deployed-verified.png" alt=""><p><b>Figure 16</b> — Test de fumée automatique : URL, version, santé, zones vues, base en TLS, groupe Auto Scaling et tableau de bord</p></div>
 
 La durée de l'apply de prod s'explique par la base **Multi-AZ** : AWS crée l'instance principale puis une réplique synchrone dans la seconde zone avant de la déclarer disponible.
 
@@ -365,7 +370,9 @@ La page statique a été remplacée par une application Python (module `compute`
 
 Le mot de passe de la base n'est ni dans le code ni dans le `user_data` : l'application le lit au démarrage dans **Secrets Manager** avec le rôle de l'instance, puis se connecte en **TLS** (`sslmode=require`, imposé côté serveur par `rds.force_ssl`). Le health check de l'ALB utilise désormais un chemin dédié, `/health`.
 
-<div class="fig"><img src="captures/29-live-ops.png" alt=""><p><b>Figure 15</b> — Cloud5 Live Ops : requêtes réparties en alternance entre us-east-1a et us-east-1b, base connectée</p></div>
+<div class="fig"><img src="captures/29-live-ops.png" alt=""><p><b>Figure 17</b> — Cloud5 Live Ops : requêtes réparties en alternance entre us-east-1a et us-east-1b, base connectée</p></div>
+
+<div class="fig"><img src="captures/43-live-ops-pipeline.png" alt=""><p><b>Figure 18</b> — Application déployée par le pipeline : deux zones, base connectée, disponibilité 100 %</p></div>
 
 ### 11.2 Panne simulée depuis l'application
 
@@ -379,9 +386,9 @@ Le bouton « Simuler une panne » fait renvoyer des erreurs 503 à l'instance qu
 | 15:14:42 | Nouvelle instance `i-01f6ead4199e083bf` lancée **2 s plus tard**, dans la même zone |
 | ~15:16 | La nouvelle instance sert le trafic : répartition rétablie sur deux zones |
 
-<div class="fig"><img src="captures/30-panne-en-cours.png" alt=""><p><b>Figure 16</b> — Pendant la panne : requêtes en échec (✕) puis une seule instance en service</p></div>
+<div class="fig"><img src="captures/30-panne-en-cours.png" alt=""><p><b>Figure 19</b> — Pendant la panne : requêtes en échec (✕) puis une seule instance en service</p></div>
 
-<div class="fig"><img src="captures/31-remplacement.png" alt=""><p><b>Figure 17</b> — Après remplacement : nouvelle instance en us-east-1a ; la base garde la trace des trois instances (disponibilité 95,1 %)</p></div>
+<div class="fig"><img src="captures/31-remplacement.png" alt=""><p><b>Figure 20</b> — Après remplacement : nouvelle instance en us-east-1a ; la base garde la trace des trois instances (disponibilité 95,1 %)</p></div>
 
 <div class="box res">
 
@@ -400,7 +407,7 @@ Le mécanisme prévu au départ, l'*instance refresh*, est **refusé par une SCP
 3. `wait_for_elb_capacity` : Terraform attend que les nouvelles instances soient saines derrière l'ALB ;
 4. seulement ensuite, l'ancien groupe est supprimé.
 
-<div class="fig"><img src="captures/33-blue-green.png" alt=""><p><b>Figure 18</b> — Passage de v1 à v2 : quatre instances en parallèle, puis seules les instances v2 répondent</p></div>
+<div class="fig"><img src="captures/33-blue-green.png" alt=""><p><b>Figure 21</b> — Passage de v1 à v2 : quatre instances en parallèle, puis seules les instances v2 répondent</p></div>
 
 <div class="box res">
 
@@ -412,11 +419,11 @@ Le mécanisme prévu au départ, l'*instance refresh*, est **refusé par une SCP
 
 Le module `monitoring` crée un tableau de bord CloudWatch et quatre alarmes reliées à un topic SNS. La panne simulée y est visible : la courbe des cibles saines passe de 2 à 1 pendant que celle des cibles en panne monte à 1, puis tout revient à la normale.
 
-<div class="fig"><img src="captures/37-dashboard.png" alt=""><p><b>Figure 19</b> — Tableau de bord CloudWatch <code>cloud5-dev-overview</code> : la panne et la reprise sont visibles</p></div>
+<div class="fig"><img src="captures/37-dashboard.png" alt=""><p><b>Figure 22</b> — Tableau de bord CloudWatch <code>cloud5-dev-overview</code> : la panne et la reprise sont visibles</p></div>
 
-<div class="fig"><img src="captures/36-alarmes.png" alt=""><p><b>Figure 20</b> — Alarmes : <code>unhealthy-hosts</code> a réagi pendant la panne, puis tout est revenu à OK</p></div>
+<div class="fig"><img src="captures/36-alarmes.png" alt=""><p><b>Figure 23</b> — Alarmes : <code>unhealthy-hosts</code> a réagi pendant la panne, puis tout est revenu à OK</p></div>
 
-<div class="fig"><img src="captures/35-target-group.png" alt=""><p><b>Figure 21</b> — Target Group après le passage en v2 : deux cibles saines, une par zone, contrôlées sur <code>/health</code></p></div>
+<div class="fig"><img src="captures/35-target-group.png" alt=""><p><b>Figure 24</b> — Target Group après le passage en v2 : deux cibles saines, une par zone, contrôlées sur <code>/health</code></p></div>
 
 ## 12. Tests et résultats
 
@@ -426,7 +433,7 @@ L'environnement dev a été déployé le 19 novembre 2026 : `Apply complete! Res
 
 ### 12.1 Santé des cibles du Load Balancer
 
-<div class="fig"><img src="captures/04-target-group-sain.png" alt=""><p><b>Figure 22</b> — Juste après l'apply les cibles sont <em>unhealthy</em> (démarrage de nginx), puis <em>healthy</em></p></div>
+<div class="fig"><img src="captures/04-target-group-sain.png" alt=""><p><b>Figure 25</b> — Juste après l'apply les cibles sont <em>unhealthy</em> (démarrage de nginx), puis <em>healthy</em></p></div>
 
 <div class="box res">
 
@@ -436,7 +443,7 @@ L'environnement dev a été déployé le 19 novembre 2026 : `Apply complete! Res
 
 ### 12.2 Accès à l'application Web
 
-<div class="fig"><img src="captures/05-page-web.png" alt=""><p><b>Figure 23</b> — Page de démonstration servie par une instance privée, à travers l'ALB</p></div>
+<div class="fig"><img src="captures/05-page-web.png" alt=""><p><b>Figure 26</b> — Page de démonstration servie par une instance privée, à travers l'ALB</p></div>
 
 <div class="box res">
 
@@ -455,7 +462,7 @@ L'environnement dev a été déployé le 19 novembre 2026 : `Apply complete! Res
 } | Group-Object | Select-Object Count, Name
 ```
 
-<div class="fig"><img src="captures/06-repartition.png" alt=""><p><b>Figure 24</b> — 20 requêtes : 10 servies en us-east-1a, 10 en us-east-1b</p></div>
+<div class="fig"><img src="captures/06-repartition.png" alt=""><p><b>Figure 27</b> — 20 requêtes : 10 servies en us-east-1a, 10 en us-east-1b</p></div>
 
 <div class="box res">
 
@@ -477,14 +484,14 @@ while ((Get-Date) -lt $end) {
 aws autoscaling describe-scaling-activities --auto-scaling-group-name cloud5-dev-asg --max-items 3
 ```
 
-<div class="fig"><img src="captures/07-panne.png" alt=""><p><b>Figure 25</b> — Sondage pendant la panne, puis historique de l'Auto Scaling Group</p></div>
+<div class="fig"><img src="captures/07-panne.png" alt=""><p><b>Figure 28</b> — Sondage pendant la panne, puis historique de l'Auto Scaling Group</p></div>
 
 | Heure (UTC) | Activité de l'Auto Scaling Group |
 |---|---|
 | 15:24:54 | *Terminating EC2 instance: i-02de581134b821099* |
 | 15:24:56 | *Launching a new EC2 instance: i-08b06f4b90e96fa06* |
 
-<div class="fig"><img src="figures/chart-tests.png" alt=""><p><b>Figure 26</b> — Disponibilité pendant la panne et équilibre de la répartition</p></div>
+<div class="fig"><img src="figures/chart-tests.png" alt=""><p><b>Figure 29</b> — Disponibilité pendant la panne et équilibre de la répartition</p></div>
 
 <div class="box res">
 
@@ -500,7 +507,7 @@ aws autoscaling describe-scaling-activities --auto-scaling-group-name cloud5-dev
 
 ### 12.5 Auto Scaling
 
-<div class="fig"><img src="captures/08-autoscaling.png" alt=""><p><b>Figure 27</b> — Passage de 2 à 3 instances <em>InService</em> et <em>Healthy</em></p></div>
+<div class="fig"><img src="captures/08-autoscaling.png" alt=""><p><b>Figure 30</b> — Passage de 2 à 3 instances <em>InService</em> et <em>Healthy</em></p></div>
 
 <div class="box res">
 
@@ -517,7 +524,7 @@ aws rds describe-db-instances --db-instance-identifier cloud5-dev-db `
   --query "DBInstances[0].{Public:PubliclyAccessible,Encrypted:StorageEncrypted}"
 ```
 
-<div class="fig"><img src="captures/09-securite-db.png" alt=""><p><b>Figure 28</b> — IP privée 10.20.21.241, <code>TcpTestSucceeded : False</code>, <code>Public : false</code>, <code>Encrypted : true</code></p></div>
+<div class="fig"><img src="captures/09-securite-db.png" alt=""><p><b>Figure 31</b> — IP privée 10.20.21.241, <code>TcpTestSucceeded : False</code>, <code>Public : false</code>, <code>Encrypted : true</code></p></div>
 
 <div class="box res">
 
@@ -527,7 +534,7 @@ aws rds describe-db-instances --db-instance-identifier cloud5-dev-db `
 
 ### 12.7 Destruction
 
-<div class="fig"><img src="captures/10-destroy-dev.png" alt=""><p><b>Figure 29</b> — <em>Destroy complete! Resources: 40 destroyed.</em></p></div>
+<div class="fig"><img src="captures/10-destroy-dev.png" alt=""><p><b>Figure 32</b> — <em>Destroy complete! Resources: 40 destroyed.</em></p></div>
 
 <div class="box res">
 
@@ -539,7 +546,7 @@ aws rds describe-db-instances --db-instance-identifier cloud5-dev-db `
 
 Ressources générant des coûts et estimation pour l'environnement dev fonctionnant en continu (tarifs à la demande `us-east-1`, ordre de grandeur, à confirmer avec AWS Pricing Calculator) :
 
-<div class="fig"><img src="figures/chart-couts.png" alt=""><p><b>Figure 30</b> — Répartition du coût mensuel estimé de dev</p></div>
+<div class="fig"><img src="figures/chart-couts.png" alt=""><p><b>Figure 33</b> — Répartition du coût mensuel estimé de dev</p></div>
 
 <div class="box warn">
 
