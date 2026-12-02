@@ -27,3 +27,13 @@ output "assets_bucket" {
   description = "Project S3 bucket."
   value       = module.storage.bucket_name
 }
+
+output "app_version" {
+  description = "Version of the app deployed."
+  value       = module.compute.app_version
+}
+
+output "dashboard_url" {
+  description = "CloudWatch dashboard of the environment."
+  value       = module.monitoring.dashboard_url
+}

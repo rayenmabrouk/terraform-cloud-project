@@ -12,3 +12,8 @@ output "ami_id" {
   description = "Amazon Linux 2023 AMI used."
   value       = data.aws_ssm_parameter.ami.insecure_value
 }
+
+output "app_version" {
+  description = "Version of the app currently deployed."
+  value       = var.app_version
+}
