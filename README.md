@@ -1,6 +1,6 @@
 # Terraform Cloud Project — Infrastructure AWS modulaire
 
-Infrastructure Web hautement disponible sur AWS, entièrement décrite avec Terraform : VPC multi-AZ, Application Load Balancer, Auto Scaling Group, RDS PostgreSQL privé, bucket S3 et état Terraform distant chiffré et verrouillé.
+Infrastructure Web hautement disponible sur AWS, entièrement décrite avec Terraform : VPC multi-AZ, Application Load Balancer, Auto Scaling Group, RDS PostgreSQL privé, bucket S3 et état Terraform distant chiffré et verrouillé. Elle héberge une application de démonstration (Cloud5 Live Ops), se déploie en **blue/green** sans interruption, est supervisée par **CloudWatch** et livrée par un pipeline **GitHub Actions** avec analyse de sécurité **Checkov** bloquante.
 
 📄 **Compte rendu complet** : [`docs/RAPPORT.md`](docs/RAPPORT.md) ([version PDF](docs/rapport.pdf))
 
@@ -20,12 +20,35 @@ Flux : `Internet → ALB → instances (sg-alb → sg-app) → RDS (sg-app → s
 
 ```
 bootstrap/        bucket S3 de l'état Terraform (créé une fois)
-modules/          network · security · load-balancer · compute · database · storage
+modules/          network · security · load-balancer · compute · database · storage · monitoring
 environments/     dev · test · prod (un état par environnement)
+.github/workflows pipeline CI/CD (Terraform CI/CD)
+scripts/          configuration des secrets GitHub
 docs/             rapport, schéma d'architecture, captures
 ```
 
 Chaque module contient `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf` et un `README.md` détaillant ses entrées et sorties.
+
+## Application, blue/green et supervision
+
+- **Application Cloud5 Live Ops** (module `compute`) : service Python qui affiche l'instance et la zone qui répondent, enregistre chaque requête dans RDS PostgreSQL et lit le mot de passe dans Secrets Manager au démarrage (connexion TLS). Un bouton permet de simuler une panne en direct.
+- **Déploiement blue/green** : `app_version` fait partie du `user_data` ; la changer crée un nouvel Auto Scaling Group (`create_before_destroy`, `wait_for_elb_capacity`), qui remplace l'ancien une fois sain derrière l'ALB. Choisi parce que le Learner Lab interdit `StartInstanceRefresh`.
+- **Supervision** (module `monitoring`) : tableau de bord CloudWatch, 4 alarmes (hôtes défaillants, erreurs 5xx, CPU web, CPU base) et notification par SNS.
+
+## CI/CD
+
+Le workflow `.github/workflows/terraform.yml` s'exécute à chaque Pull Request et sur `main` :
+
+1. `terraform fmt -check` et `terraform validate` (bootstrap et trois environnements) ;
+2. contrôle de l'application et vérification qu'aucun état ni secret n'est suivi par Git ;
+3. analyse de sécurité **Checkov** bloquante : 101 contrôles réussis, 0 échec, les écarts acceptés étant justifiés dans le code par `checkov:skip` ;
+4. `plan` de dev, test et prod, publié en commentaire de la Pull Request.
+
+Un lancement manuel permet `plan`, `apply` ou `destroy` d'un seul environnement, après approbation dans son GitHub Environment (test et prod exigent un relecteur), suivi d'un test de fumée de l'application déployée. Les secrets AWS du Learner Lab sont déposés avec `scripts/set-github-secrets.ps1`.
+
+## Tests
+
+Les 9 tests obligatoires ont été validés sur dev : format, validation, plan, accès Web, répartition de charge sur deux zones, panne d'instance avec remplacement automatique, Auto Scaling, isolement de la base et destruction complète. Résultats détaillés et captures dans le [rapport](docs/RAPPORT.md).
 
 ## Prérequis
 
